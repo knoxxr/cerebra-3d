@@ -1,0 +1,21 @@
+{
+  "name": "Cerebra 3D — 인간 뇌 신경과학 아틀라스",
+  "short_name": "Cerebra 3D",
+  "description": "인간 뇌의 3D 해부학, 감각·기억·판단 신경회로, 그리고 인생의 희노애락 감정 처리를 아름답게 시각화하는 인터랙티브 웹앱",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060a12",
+  "theme_color": "#060a12",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

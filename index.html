@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CEREBRA 3D — 인간 뇌 신경과학·감각·기억·희노애락 3D 아틀라스</title>
+    <meta
+      name="description"
+      content="현대 뇌과학이 밝혀낸 인간 뇌의 3D 구조, 시각·촉각·기억·판단의 신경 회로 애니메이션, 그리고 인생의 희노애락 감정 처리를 아름답게 시각화하는 인터랙티브 3D 웹 애플리케이션"
+    />
+    <meta name="theme-color" content="#060a12" />
+    <meta property="og:title" content="CEREBRA 3D — 인간 뇌 신경과학 아틀라스" />
+    <meta
+      property="og:description"
+      content="3D 뇌 해부학, 감각·기억·판단 신경전달 애니메이션, 인생의 희노애락 감정 시각화"
+    />
+    <meta property="og:image" content="./icon-512.png" />
+    <meta property="og:type" content="website" />
+
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+
+    <!-- Typography: Pretendard (Korean UI), Cormorant Garamond (Poetic / Latin Anatomy), JetBrains Mono (Telemetry) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D WebGL Viewport -->
+      <div id="viewport-container" aria-label="3D 인간 뇌 인터랙티브 시뮬레이션">
+        <canvas id="brain-canvas"></canvas>
+        <!-- Projected 3D Anatomical Labels Layer -->
+        <div id="labels-layer" aria-hidden="true"></div>
+        <!-- Subtle Vignette & Atmospheric Overlay -->
+        <div id="emotion-atmosphere" aria-hidden="true"></div>
+      </div>
+
+      <!-- Top Header Bar -->
+      <header class="top-bar">
+        <div class="brand">
+          <img src="./favicon-64x64.png" alt="Cerebra 3D 아이콘" class="brand-icon" />
+          <div class="brand-text">
+            <h1 class="brand-title">CEREBRA 3D</h1>
+            <p class="brand-subtitle">인간 뇌 신경과학 · 감각 · 희노애락 아틀라스</p>
+          </div>
+        </div>
+
+        <nav class="mode-nav" role="tablist" aria-label="탐색 모드">
+          <button
+            id="tab-anatomy"
+            class="mode-tab"
+            role="tab"
+            data-mode="anatomy"
+            aria-selected="false"
+          >
+            <span class="tab-index">01</span>
+            <span class="tab-label">뇌 해부학</span>
+          </button>
+          <button
+            id="tab-pathways"
+            class="mode-tab active"
+            role="tab"
+            data-mode="pathways"
+            aria-selected="true"
+          >
+            <span class="tab-index">02</span>
+            <span class="tab-label">감각·기억·판단</span>
+          </button>
+          <button
+            id="tab-emotions"
+            class="mode-tab"
+            role="tab"
+            data-mode="emotions"
+            aria-selected="false"
+          >
+            <span class="tab-index">03</span>
+            <span class="tab-label">희노애락 감정</span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            id="btn-sound"
+            class="icon-btn"
+            title="신경 공명 사운드스케이프 켜기/끄기"
+            aria-label="사운드 켜기/끄기"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75">
+              <path d="M11 5L6 9H2v6h4l5 4V5z" />
+              <line class="sound-off-mark" x1="22" y1="9" x2="16" y2="15" />
+              <line class="sound-off-mark" x1="16" y1="9" x2="22" y2="15" />
+              <path class="sound-on-mark" d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path class="sound-on-mark" d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+          </button>
+          <button
+            id="btn-toggle-panels"
+            class="icon-btn"
+            title="관찰 모드 (UI 숨기기/보이기)"
+            aria-label="관찰 모드 전환"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75">
+              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Left Selector Rail -->
+      <aside id="left-rail" class="floating-panel left-rail" aria-label="항목 선택">
+        <div class="panel-header">
+          <span id="left-panel-kicker" class="panel-kicker">NEURAL PATHWAYS</span>
+          <h2 id="left-panel-title" class="panel-title">감각 · 기억 · 판단 회로</h2>
+        </div>
+        <div id="left-list" class="selector-list"></div>
+      </aside>
+
+      <!-- Right Scientific & Poetic Inspector -->
+      <aside id="right-inspector" class="floating-panel right-inspector" aria-label="신경과학 상세 정보">
+        <div id="inspector-content" class="inspector-scroll"></div>
+      </aside>
+
+      <!-- Bottom Interactive Control Dock -->
+      <footer class="bottom-dock" aria-label="3D 뷰어 컨트롤">
+        <div class="dock-group view-modes" role="group" aria-label="3D 렌더링 스타일">
+          <button id="view-translucent" class="dock-btn active" data-view="translucent">
+            투시 피질
+          </button>
+          <button id="view-split" class="dock-btn" data-view="split">
+            반구 절개
+          </button>
+          <button id="view-connectome" class="dock-btn" data-view="connectome">
+            커넥톰
+          </button>
+          <button id="view-cortex" class="dock-btn" data-view="cortex">
+            외피 해부
+          </button>
+        </div>
+
+        <div class="dock-divider" aria-hidden="true"></div>
+
+        <div class="dock-group playback-controls">
+          <button id="btn-play-pause" class="dock-icon-btn" title="애니메이션 재생/일시정지" aria-label="재생/일시정지">
+            <svg id="icon-pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+            <svg id="icon-play" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <polygon points="7,5 19,12 7,19" />
+            </svg>
+          </button>
+
+          <label class="speed-control" title="신경전달 속도">
+            <span class="speed-label">속도</span>
+            <input id="speed-slider" type="range" min="0.3" max="2.2" step="0.1" value="1.0" />
+            <span id="speed-value" class="speed-val">1.0×</span>
+          </label>
+
+          <button id="btn-labels" class="dock-btn active" title="3D 해부학 라벨 표시">
+            라벨
+          </button>
+          <button id="btn-autorotate" class="dock-btn active" title="자동 회전">
+            회전
+          </button>
+          <button id="btn-reset-cam" class="dock-btn" title="카메라 시점 초기화">
+            초기화
+          </button>
+        </div>
+      </footer>
+
+      <!-- Hover Tooltip for 3D Region Picking -->
+      <div id="region-tooltip" class="region-tooltip hidden" role="tooltip">
+        <div class="tooltip-name"></div>
+        <div class="tooltip-latin"></div>
+      </div>
+
+      <!-- Subtle Hint Toast -->
+      <div id="interaction-hint" class="interaction-hint">
+        드래그하여 3D 회전 · 스크롤 확대/축소 · 뇌 부위 클릭으로 상세 해부학 탐색
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

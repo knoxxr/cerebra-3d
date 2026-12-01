@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#101a2e"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="20%" y1="30%" x2="85%" y2="75%">
+      <stop offset="0%" stop-color="#f6dca5"/>
+      <stop offset="55%" stop-color="#d4af7a"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="cortex" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#e2e8f0" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#64748b" stop-opacity="0.45"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="24" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
+  <!-- Stylized anatomical brain silhouette -->
+  <path d="M32 62 C25 56, 26 42, 36 35 C42 25, 58 22, 70 25 C84 26, 97 35, 100 50 C103 63, 97 76, 86 80 C83 88, 72 93, 62 90 C54 90, 44 86, 39 78 C31 75, 29 68, 32 62 Z"
+        fill="#0d172a" stroke="url(#cortex)" stroke-width="2.2"/>
+  <!-- Cerebellum -->
+  <path d="M68 85 C77 84, 88 86, 91 93 C92 100, 81 104, 72 100 C66 97, 64 90, 68 85 Z"
+        fill="#0b1323" stroke="url(#cortex)" stroke-width="1.6"/>
+  <!-- Brainstem -->
+  <path d="M58 88 C61 95, 65 103, 69 109" stroke="url(#cortex)" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Luminous Limbic / Corpus Callosum Pathway -->
+  <path d="M40 58 C46 42, 72 40, 84 53 C78 63, 64 67, 50 64"
+        stroke="url(#gold)" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M44 66 C56 58, 72 60, 82 68"
+        stroke="#38bdf8" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.9"/>
+  <!-- Synaptic nodes -->
+  <circle cx="48" cy="54" r="3" fill="#f6dca5"/>
+  <circle cx="67" cy="48" r="2.8" fill="#f6dca5"/>
+  <circle cx="80" cy="56" r="2.6" fill="#38bdf8"/>
+  <circle cx="60" cy="64" r="2.5" fill="#38bdf8"/>
+</svg>
