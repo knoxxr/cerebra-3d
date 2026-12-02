@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BRAIN_REGIONS, REGION_MAP, type PathwayTract, type Vec3Tuple } from '../data/neuroscience';
+import { type PathwayTract, type Vec3Tuple } from '../data/neuroscience';
 
 interface ActiveTractVisual {
   curve: THREE.CatmullRomCurve3;
@@ -13,15 +13,8 @@ interface ActiveTractVisual {
   }[];
 }
 
-interface RegionBeacon {
-  regionId: string;
-  sprites: THREE.Sprite[];
-  coreMeshes: THREE.Mesh[];
-  baseColor: THREE.Color;
-}
-
 /**
- * Generates a soft radial glow texture on an offscreen canvas (zero external assets needed).
+ * Generates a soft radial spark texture on an offscreen canvas for synaptic pulses & particles.
  */
 function createGlowTexture(innerRgba: string, midRgba: string): THREE.CanvasTexture {
   const size = 128;
@@ -45,7 +38,6 @@ export class NeuralPathwaySystem {
   public readonly root = new THREE.Group();
   public readonly connectomeGroup = new THREE.Group();
   public readonly activeGroup = new THREE.Group();
-  public readonly beaconsGroup = new THREE.Group();
   public readonly particleSystem: THREE.Points;
 
   private readonly glowTexture: THREE.CanvasTexture;
@@ -54,16 +46,19 @@ export class NeuralPathwaySystem {
   private readonly particleMat: THREE.PointsMaterial;
   private readonly particleBasePositions: Float32Array;
   private readonly particleSeeds: Float32Array;
-  private readonly particleCount = 420;
+  private readonly particleCount = 380;
 
   private activeTracts: ActiveTractVisual[] = [];
-  private beacons = new Map<string, RegionBeacon>();
   private ambientFibers: THREE.Line[] = [];
-  private ambientPulses: { curve: THREE.CatmullRomCurve3; sprite: THREE.Sprite; speed: number; offset: number }[] = [];
+  private ambientPulses: {
+    curve: THREE.CatmullRomCurve3;
+    sprite: THREE.Sprite;
+    speed: number;
+    offset: number;
+  }[] = [];
 
   private primaryColor = new THREE.Color('#38bdf8');
   private secondaryColor = new THREE.Color('#e8c47a');
-  private activeRegionIds = new Set<string>();
   private stageRegions: string[] = [];
   private maxStage = 3;
   private emotionMotionMode: 'flow' | 'rise' | 'surge' | 'drift' | 'harmony' = 'flow';
@@ -76,10 +71,8 @@ export class NeuralPathwaySystem {
 
     this.root.add(this.connectomeGroup);
     this.root.add(this.activeGroup);
-    this.root.add(this.beaconsGroup);
 
     this.buildAmbientConnectome();
-    this.buildRegionBeacons();
 
     // Neurotransmitter & Synaptic Particle Field
     this.particleGeo = new THREE.BufferGeometry();
@@ -88,7 +81,6 @@ export class NeuralPathwaySystem {
     this.particleBasePositions = new Float32Array(this.particleCount * 3);
     this.particleSeeds = new Float32Array(this.particleCount * 3);
 
-    // Deterministic seeded LCG for harmonious cloud distribution inside brain volume
     let seed = 48271;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
@@ -96,15 +88,14 @@ export class NeuralPathwaySystem {
     };
 
     for (let i = 0; i < this.particleCount; i++) {
-      // Ellipsoidal distribution inside cerebrum
       const u = rand() * Math.PI * 2;
       const cosTheta = rand() * 2 - 1;
       const sinTheta = Math.sqrt(1 - cosTheta * cosTheta);
       const r = Math.cbrt(rand());
 
-      const px = r * sinTheta * Math.cos(u) * 1.48;
-      const py = r * cosTheta * 1.15 - 0.05;
-      const pz = r * sinTheta * Math.sin(u) * 1.92;
+      const px = r * sinTheta * Math.cos(u) * 1.46;
+      const py = r * cosTheta * 1.12 - 0.05;
+      const pz = r * sinTheta * Math.sin(u) * 1.88;
 
       positions[i * 3] = px;
       positions[i * 3 + 1] = py;
@@ -127,11 +118,11 @@ export class NeuralPathwaySystem {
     this.particleGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     this.particleMat = new THREE.PointsMaterial({
-      size: 0.095,
+      size: 0.085,
       map: this.sparkTexture,
       vertexColors: true,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.58,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -141,13 +132,11 @@ export class NeuralPathwaySystem {
   }
 
   /**
-   * Creates 74 organic white-matter DTI-inspired connectome fiber tracts inside the brain
-   * (commissural corpus callosum fans, longitudinal fasciculi, corona radiata, cerebellar tracts).
+   * Builds 74 DTI-inspired white-matter connectome fiber tracts inside the brain.
    */
   private buildAmbientConnectome(): void {
     const fiberPairs: [Vec3Tuple, Vec3Tuple, Vec3Tuple][] = [];
 
-    // 1. Transcallosal commissural fibers connecting left & right hemispheres through corpus callosum
     const zSteps = [-0.85, -0.58, -0.32, -0.06, 0.22, 0.48, 0.74, 0.96];
     for (const z of zSteps) {
       const yArch = 0.36 - Math.abs(z) * 0.16;
@@ -158,7 +147,6 @@ export class NeuralPathwaySystem {
         [spreadX, endY, z * 1.35],
         [0, yArch, z * 0.85],
       ]);
-      // Lateral projection fan
       fiberPairs.push([
         [-spreadX * 1.15, 0.18, z * 1.15],
         [spreadX * 1.15, 0.18, z * 1.15],
@@ -166,9 +154,7 @@ export class NeuralPathwaySystem {
       ]);
     }
 
-    // 2. Bilateral intra-hemispheric association tracts (SLF, ILF, Uncinate, Cingulum, Corona Radiata)
     for (const side of [-1, 1] as const) {
-      // Superior Longitudinal Fasciculus (Frontal <-> Parietal/Occipital)
       for (let k = 0; k < 4; k++) {
         const yOff = 0.22 + k * 0.20;
         const xOff = side * (0.62 + (3 - k) * 0.14);
@@ -179,7 +165,6 @@ export class NeuralPathwaySystem {
         ]);
       }
 
-      // Inferior Longitudinal & Uncinate Fasciculus (Temporal <-> Occipital & Frontal)
       fiberPairs.push([
         [side * 0.44, -0.08, -1.72],
         [side * 1.15, -0.42, 0.46],
@@ -191,7 +176,6 @@ export class NeuralPathwaySystem {
         [side * 0.76, -0.22, 1.06],
       ]);
 
-      // Corona Radiata (Brainstem/Thalamus fanning up to entire cortex)
       const crownTargets: Vec3Tuple[] = [
         [side * 0.62, 1.16, 0.68],
         [side * 0.86, 1.16, 0.14],
@@ -208,7 +192,6 @@ export class NeuralPathwaySystem {
         ]);
       }
 
-      // Cerebellar peduncle arcs
       fiberPairs.push([
         [side * 0.14, -0.98, -0.38],
         [side * 0.68, -1.04, -1.34],
@@ -227,7 +210,7 @@ export class NeuralPathwaySystem {
       const mat = new THREE.LineBasicMaterial({
         color: idx % 3 === 0 ? 0x6ec3e8 : 0x94a9c9,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.18,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -235,18 +218,17 @@ export class NeuralPathwaySystem {
       this.ambientFibers.push(line);
       this.connectomeGroup.add(line);
 
-      // Subtle background neural firing sparks on every 3rd fiber
-      if (idx % 3 === 0) {
+      if (idx % 4 === 0) {
         const sMat = new THREE.SpriteMaterial({
           map: this.sparkTexture,
-          color: idx % 6 === 0 ? 0xe8c47a : 0x38bdf8,
+          color: idx % 8 === 0 ? 0xe8c47a : 0x38bdf8,
           transparent: true,
-          opacity: 0.48,
+          opacity: 0.45,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
         const sprite = new THREE.Sprite(sMat);
-        sprite.scale.setScalar(0.11);
+        sprite.scale.setScalar(0.085);
         this.connectomeGroup.add(sprite);
         this.ambientPulses.push({
           curve,
@@ -258,83 +240,21 @@ export class NeuralPathwaySystem {
     });
   }
 
-  /**
-   * Creates subtle glowing interactive beacons & clickable hit targets for all 18 anatomical regions.
-   */
-  private buildRegionBeacons(): void {
-    const coreGeo = new THREE.SphereGeometry(0.068, 16, 16);
-
-    for (const region of BRAIN_REGIONS) {
-      const positions: Vec3Tuple[] = [region.position];
-      if (region.mirror && Math.abs(region.position[0]) > 0.05) {
-        positions.push([-region.position[0], region.position[1], region.position[2]]);
-      }
-
-      const baseColor = new THREE.Color(region.color);
-      const sprites: THREE.Sprite[] = [];
-      const coreMeshes: THREE.Mesh[] = [];
-
-      for (const p of positions) {
-        // Volumetric halo sprite
-        const sMat = new THREE.SpriteMaterial({
-          map: this.glowTexture,
-          color: baseColor.clone(),
-          transparent: true,
-          opacity: 0.22,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        const sprite = new THREE.Sprite(sMat);
-        sprite.position.set(...p);
-        sprite.scale.setScalar(region.radius * 1.45);
-        this.beaconsGroup.add(sprite);
-        sprites.push(sprite);
-
-        // Clickable core node
-        const mMat = new THREE.MeshBasicMaterial({
-          color: baseColor.clone(),
-          transparent: true,
-          opacity: 0.65,
-        });
-        const mesh = new THREE.Mesh(coreGeo, mMat);
-        mesh.position.set(...p);
-        mesh.userData.regionId = region.id;
-        this.beaconsGroup.add(mesh);
-        coreMeshes.push(mesh);
-      }
-
-      this.beacons.set(region.id, {
-        regionId: region.id,
-        sprites,
-        coreMeshes,
-        baseColor,
-      });
-    }
-  }
-
-  public getClickableMeshes(): THREE.Object3D[] {
-    const out: THREE.Object3D[] = [];
-    for (const b of this.beacons.values()) {
-      out.push(...b.coreMeshes);
-    }
-    return out;
-  }
-
   public setConnectomeIntensity(intensity: number): void {
     for (const line of this.ambientFibers) {
-      (line.material as THREE.LineBasicMaterial).opacity = 0.22 * intensity;
+      (line.material as THREE.LineBasicMaterial).opacity = 0.18 * intensity;
     }
     for (const p of this.ambientPulses) {
-      (p.sprite.material as THREE.SpriteMaterial).opacity = Math.min(0.92, 0.58 * intensity);
+      (p.sprite.material as THREE.SpriteMaterial).opacity = Math.min(0.88, 0.48 * intensity);
     }
   }
 
-  /**
-   * Configures active glowing pathway/emotion tracts with staged synaptic pulse streams.
-   */
+  public hasActiveTracts(): boolean {
+    return this.activeTracts.length > 0;
+  }
+
   public setActiveCircuit(config: {
     tracts: PathwayTract[];
-    activeRegions: string[];
     stageRegions: string[];
     color: string;
     secondaryColor: string;
@@ -344,7 +264,6 @@ export class NeuralPathwaySystem {
 
     this.primaryColor = new THREE.Color(config.color);
     this.secondaryColor = new THREE.Color(config.secondaryColor);
-    this.activeRegionIds = new Set(config.activeRegions);
     this.stageRegions = config.stageRegions;
     this.emotionMotionMode = config.motionMode ?? 'flow';
     this.simTime = 0;
@@ -355,17 +274,8 @@ export class NeuralPathwaySystem {
     }
     this.maxStage = Math.max(1, maxStage);
 
-    // Recolor neurotransmitter particles to match active mood/pathway
-    const pColors = this.particleGeo.attributes.color as THREE.BufferAttribute;
-    const mixColor = new THREE.Color();
-    for (let i = 0; i < this.particleCount; i++) {
-      const k = this.particleSeeds[i * 3 + 2];
-      mixColor.copy(this.primaryColor).lerp(this.secondaryColor, k);
-      pColors.setXYZ(i, mixColor.r, mixColor.g, mixColor.b);
-    }
-    pColors.needsUpdate = true;
+    this.recolorParticles(this.primaryColor, this.secondaryColor);
 
-    // Build luminous 3D tracts and pulse comets
     config.tracts.forEach((tract, idx) => {
       const p0 = new THREE.Vector3(...tract.from);
       const p2 = new THREE.Vector3(...tract.to);
@@ -374,7 +284,7 @@ export class NeuralPathwaySystem {
         : p0.clone().add(p2).multiplyScalar(0.5);
 
       const curve = new THREE.CatmullRomCurve3([p0, p1, p2]);
-      const tubeGeo = new THREE.TubeGeometry(curve, 48, 0.0155, 10, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 48, 0.0145, 10, false);
       const col = this.primaryColor
         .clone()
         .lerp(this.secondaryColor, tract.stageIndex / Math.max(1, this.maxStage));
@@ -389,7 +299,6 @@ export class NeuralPathwaySystem {
       const tube = new THREE.Mesh(tubeGeo, tubeMat);
       this.activeGroup.add(tube);
 
-      // Two staggered glowing action-potential comets per tract
       const pulses: ActiveTractVisual['pulses'] = [];
       const pulseCount = 2;
       for (let p = 0; p < pulseCount; p++) {
@@ -402,7 +311,7 @@ export class NeuralPathwaySystem {
           depthWrite: false,
         });
         const head = new THREE.Sprite(headMat);
-        head.scale.setScalar(0.24);
+        head.scale.setScalar(0.20);
         this.activeGroup.add(head);
 
         const trail: THREE.Sprite[] = [];
@@ -411,12 +320,12 @@ export class NeuralPathwaySystem {
             map: this.glowTexture,
             color: col.clone(),
             transparent: true,
-            opacity: 0.65 - tr * 0.14,
+            opacity: 0.62 - tr * 0.14,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           });
           const ts = new THREE.Sprite(trMat);
-          ts.scale.setScalar(0.18 - tr * 0.03);
+          ts.scale.setScalar(0.15 - tr * 0.028);
           this.activeGroup.add(ts);
           trail.push(ts);
         }
@@ -438,27 +347,24 @@ export class NeuralPathwaySystem {
     });
   }
 
-  public setSelectedRegionOnly(regionId: string | null): void {
+  public setSelectedRegionColor(hex: string): void {
     this.clearActiveCircuit();
-    this.activeRegionIds.clear();
     this.stageRegions = [];
     this.emotionMotionMode = 'flow';
+    this.primaryColor = new THREE.Color(hex);
+    this.secondaryColor = new THREE.Color('#e8c47a');
+    this.recolorParticles(this.primaryColor, this.secondaryColor);
+  }
 
-    if (regionId) {
-      this.activeRegionIds.add(regionId);
-      const reg = REGION_MAP.get(regionId);
-      if (reg) {
-        this.primaryColor = new THREE.Color(reg.color);
-        this.secondaryColor = new THREE.Color('#e8c47a');
-        const pColors = this.particleGeo.attributes.color as THREE.BufferAttribute;
-        const mixColor = new THREE.Color();
-        for (let i = 0; i < this.particleCount; i++) {
-          mixColor.copy(this.primaryColor).lerp(this.secondaryColor, this.particleSeeds[i * 3 + 2]);
-          pColors.setXYZ(i, mixColor.r, mixColor.g, mixColor.b);
-        }
-        pColors.needsUpdate = true;
-      }
+  private recolorParticles(c1: THREE.Color, c2: THREE.Color): void {
+    const pColors = this.particleGeo.attributes.color as THREE.BufferAttribute;
+    const mixColor = new THREE.Color();
+    for (let i = 0; i < this.particleCount; i++) {
+      const k = this.particleSeeds[i * 3 + 2];
+      mixColor.copy(c1).lerp(c2, k);
+      pColors.setXYZ(i, mixColor.r, mixColor.g, mixColor.b);
     }
+    pColors.needsUpdate = true;
   }
 
   public clearActiveCircuit(): void {
@@ -479,22 +385,18 @@ export class NeuralPathwaySystem {
   }
 
   /**
-   * Advances neural pulse propagation, returns the currently highlighted stage index (0..N-1)
-   * so the UI timeline synchronizes live with the 3D electrical signal wave!
+   * Advances neural pulse propagation and returns both the active stage index and regionId.
    */
   public update(
     dt: number,
     elapsed: number,
     speedMultiplier: number,
-    playing: boolean,
-    selectedRegionId: string | null,
-    hoveredRegionId: string | null
-  ): number {
+    playing: boolean
+  ): { stageIndex: number; stageRegionId: string | null } {
     if (playing) {
       this.simTime += dt * speedMultiplier;
     }
 
-    // 1. Ambient connectome pulses
     const pt = new THREE.Vector3();
     for (const ap of this.ambientPulses) {
       const u = (elapsed * ap.speed * 0.45 + ap.offset) % 1;
@@ -502,14 +404,12 @@ export class NeuralPathwaySystem {
       ap.sprite.position.copy(pt);
     }
 
-    // 2. Staged pathway / emotion wave cycle
     const stageCount = Math.max(1, this.stageRegions.length);
-    const cycleDuration = stageCount * 1.45; // seconds per full cascade
-    const cyclePos = (this.simTime % cycleDuration) / 1.45; // 0 .. stageCount
+    const cycleDuration = stageCount * 1.45;
+    const cyclePos = (this.simTime % cycleDuration) / 1.45;
     const currentStage = Math.min(stageCount - 1, Math.floor(cyclePos));
 
     for (const tract of this.activeTracts) {
-      // Smooth wave prominence when the cascade reaches this tract's stage
       const stageDist = Math.abs(cyclePos - (tract.stageIndex + 0.5));
       const wrapDist = Math.min(stageDist, Math.abs(stageDist - stageCount));
       const prominence = Math.exp(-wrapDist * wrapDist * 1.15);
@@ -520,8 +420,7 @@ export class NeuralPathwaySystem {
         const u = (this.simTime * 0.58 - tract.stageIndex * 0.22 + p.phaseOffset + 10) % 1;
         tract.curve.getPointAt(u, pt);
         p.head.position.copy(pt);
-        const headScale = 0.16 + 0.16 * prominence;
-        p.head.scale.setScalar(headScale);
+        p.head.scale.setScalar(0.14 + 0.14 * prominence);
         (p.head.material as THREE.SpriteMaterial).opacity = 0.55 + 0.45 * prominence;
 
         for (let tr = 0; tr < p.trail.length; tr++) {
@@ -530,62 +429,12 @@ export class NeuralPathwaySystem {
           p.trail[tr].position.copy(pt);
           const fade = u < 0.04 ? u / 0.04 : 1.0;
           (p.trail[tr].material as THREE.SpriteMaterial).opacity =
-            (0.55 - tr * 0.12) * (0.45 + 0.55 * prominence) * fade;
+            (0.52 - tr * 0.12) * (0.45 + 0.55 * prominence) * fade;
         }
       }
     }
 
-    // 3. Update anatomical region beacons (pulses bright when stage hits that region!)
-    const currentStageRegion = this.stageRegions[currentStage] ?? null;
-    for (const [id, beacon] of this.beacons.entries()) {
-      const isActive = this.activeRegionIds.has(id);
-      const isSelected = id === selectedRegionId;
-      const isHovered = id === hoveredRegionId;
-      const isCurrentStage = id === currentStageRegion && this.activeTracts.length > 0;
-
-      const reg = REGION_MAP.get(id)!;
-      const beat = 0.5 + 0.5 * Math.sin(elapsed * (isCurrentStage ? 5.2 : 2.2) + id.length);
-
-      let haloOpacity = 0.08;
-      let haloScale = reg.radius * 1.1;
-      let coreOpacity = 0.28;
-      let coreScale = 0.72;
-
-      if (isActive) {
-        haloOpacity = isCurrentStage ? 0.68 + 0.24 * beat : 0.36 + 0.14 * beat;
-        haloScale = reg.radius * (isCurrentStage ? 2.15 + 0.35 * beat : 1.55 + 0.18 * beat);
-        coreOpacity = isCurrentStage ? 1.0 : 0.85;
-        coreScale = isCurrentStage ? 1.38 + 0.22 * beat : 1.08;
-      }
-      if (isSelected) {
-        haloOpacity = 0.78 + 0.18 * beat;
-        haloScale = reg.radius * (2.3 + 0.28 * beat);
-        coreOpacity = 1.0;
-        coreScale = 1.48;
-      } else if (isHovered) {
-        haloOpacity = Math.max(haloOpacity, 0.58);
-        haloScale = Math.max(haloScale, reg.radius * 1.85);
-        coreOpacity = 1.0;
-        coreScale = Math.max(coreScale, 1.32);
-      }
-
-      const activeTint = isActive && this.activeTracts.length > 0 ? this.primaryColor : beacon.baseColor;
-
-      for (const s of beacon.sprites) {
-        const sm = s.material as THREE.SpriteMaterial;
-        sm.opacity = haloOpacity;
-        sm.color.copy(activeTint);
-        s.scale.setScalar(haloScale);
-      }
-      for (const m of beacon.coreMeshes) {
-        const mm = m.material as THREE.MeshBasicMaterial;
-        mm.opacity = coreOpacity;
-        mm.color.copy(isSelected || isCurrentStage ? new THREE.Color('#ffffff').lerp(activeTint, 0.45) : activeTint);
-        m.scale.setScalar(coreScale);
-      }
-    }
-
-    // 4. Animate Neurotransmitter Particle Field according to emotional energy
+    // Neurotransmitter Particle Field choreography
     const pPos = this.particleGeo.attributes.position as THREE.BufferAttribute;
     const tAnim = this.simTime;
     for (let i = 0; i < this.particleCount; i++) {
@@ -600,30 +449,25 @@ export class NeuralPathwaySystem {
       let oz = 0;
 
       if (this.emotionMotionMode === 'rise') {
-        // Joy (喜): Buoyant golden upward effervescence
         const lift = ((tAnim * 0.24 * rate + phase) % 1.4) - 0.7;
         ox = Math.sin(tAnim * 1.1 + phase) * 0.08;
         oy = lift * 0.34;
         oz = Math.cos(tAnim * 1.0 + phase) * 0.08;
       } else if (this.emotionMotionMode === 'surge') {
-        // Anger (怒): High-energy crackling radial vibration
         ox = Math.sin(tAnim * 6.5 * rate + phase) * 0.075;
         oy = Math.cos(tAnim * 7.2 * rate + phase * 1.3) * 0.075;
         oz = Math.sin(tAnim * 5.8 * rate + phase * 0.7) * 0.075;
       } else if (this.emotionMotionMode === 'drift') {
-        // Sorrow (哀): Slow, contemplative downward marine drift
         const sink = -(((tAnim * 0.14 * rate + phase) % 1.2) - 0.6);
         ox = Math.sin(tAnim * 0.45 + phase) * 0.05;
         oy = sink * 0.28;
         oz = Math.cos(tAnim * 0.4 + phase) * 0.05;
       } else if (this.emotionMotionMode === 'harmony') {
-        // Pleasure (樂): Smooth orbital alpha-wave breathing
         const breathe = 1.0 + 0.06 * Math.sin(tAnim * 1.1 + phase);
         ox = bx * (breathe - 1.0) + Math.sin(tAnim * 0.7 + phase) * 0.05;
         oy = by * (breathe - 1.0) + Math.cos(tAnim * 0.7 + phase) * 0.05;
         oz = bz * (breathe - 1.0);
       } else {
-        // Default gentle synaptic drift
         ox = Math.sin(tAnim * 0.9 + phase) * 0.05;
         oy = Math.cos(tAnim * 0.8 + phase) * 0.05;
         oz = Math.sin(tAnim * 0.7 + phase * 1.2) * 0.05;
@@ -633,6 +477,9 @@ export class NeuralPathwaySystem {
     }
     pPos.needsUpdate = true;
 
-    return currentStage;
+    return {
+      stageIndex: currentStage,
+      stageRegionId: this.activeTracts.length > 0 ? this.stageRegions[currentStage] ?? null : null,
+    };
   }
 }

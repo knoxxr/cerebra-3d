@@ -43,6 +43,9 @@
 ### 6. 반구 절개 해부 (Hemisphere Split · 해마·편도체·시상·뇌량)
 ![반구 절개 해부](./screenshots/06-split-limbic-anatomy.png)
 
+### 7. 대뇌 피질 영역별 실제 3D 해부 모양 (Brodmann Cortical Map)
+![대뇌 피질 영역별 3D 모양](./screenshots/07-cortical-regions-atlas.png)
+
 ---
 
 ## 주요 기능 (Features)

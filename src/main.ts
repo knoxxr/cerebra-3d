@@ -25,6 +25,7 @@ class CerebraApp {
   private activeEmotionId: string = 'joy';
   private playing = true;
   private showLabels = true;
+  private showAtlasMap = false;
   private autoRotate = true;
   private liveStageIndex = 0;
 
@@ -38,6 +39,7 @@ class CerebraApp {
   private readonly tooltipName = this.tooltip.querySelector('.tooltip-name')!;
   private readonly tooltipLatin = this.tooltip.querySelector('.tooltip-latin')!;
   private readonly hint = document.getElementById('interaction-hint')!;
+  private readonly atlasBtn = document.getElementById('btn-atlas')!;
 
   constructor() {
     const viewport = document.getElementById('viewport-container')!;
@@ -82,9 +84,19 @@ class CerebraApp {
       this.setMode('pathways');
     }
 
+    if (params.get('atlas') === '1') {
+      this.setAtlasMap(true);
+    }
+
     if (params.get('snap') === '1') {
       this.scene.snapToGoal();
     }
+  }
+
+  private setAtlasMap(enabled: boolean): void {
+    this.showAtlasMap = enabled;
+    this.atlasBtn.classList.toggle('active', enabled);
+    this.scene.setAtlasOverview(enabled);
   }
 
   private bindControls(): void {
@@ -123,6 +135,11 @@ class CerebraApp {
       const v = parseFloat(speedSlider.value);
       speedValue.textContent = `${v.toFixed(1)}×`;
       this.scene.setSpeed(v);
+    });
+
+    // Full Cortical Region Shape Map Toggle
+    this.atlasBtn.addEventListener('click', () => {
+      this.setAtlasMap(!this.showAtlasMap);
     });
 
     // Labels Toggle
@@ -185,6 +202,7 @@ class CerebraApp {
       this.leftTitle.textContent = '대뇌 · 변연계 · 심부 구조';
       this.atmosphere.style.boxShadow = 'none';
       this.sound.setMood('default');
+      this.setAtlasMap(true);
       this.renderAnatomyList();
       this.selectRegion(this.activeRegionId);
     } else if (mode === 'pathways') {
@@ -192,11 +210,13 @@ class CerebraApp {
       this.leftTitle.textContent = '감각 · 기억 · 판단 회로';
       this.atmosphere.style.boxShadow = 'none';
       this.sound.setMood('default');
+      this.setAtlasMap(false);
       this.renderPathwayList();
       this.selectPathway(this.activePathwayId);
     } else {
       this.leftKicker.textContent = 'AFFECTIVE NEUROSCIENCE';
       this.leftTitle.textContent = '인생의 희노애락 · 감정 회로';
+      this.setAtlasMap(false);
       this.renderEmotionList();
       this.selectEmotion(this.activeEmotionId);
     }
