@@ -52,9 +52,11 @@ export class EEGOscilloscope {
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(220, Math.floor(rect.width || 280));
     const h = Math.max(56, Math.floor(rect.height || 64));
-    if (this.canvas.width !== w * dpr || this.canvas.height !== h * dpr) {
-      this.canvas.width = w * dpr;
-      this.canvas.height = h * dpr;
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
     }
   }
 

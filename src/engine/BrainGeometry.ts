@@ -443,13 +443,16 @@ export function createCorticalTerritoryMeshes(
         `,
         transparent: true,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
         side: THREE.FrontSide,
       });
 
       const mesh = new THREE.Mesh(patchGeo, mat);
       mesh.userData.regionId = regionId;
       mesh.userData.isCorticalPatch = true;
-      mesh.renderOrder = 5;
+      mesh.renderOrder = 20;
       group.add(mesh);
 
       patches.push({

@@ -106,9 +106,8 @@ body {
   gap: 6px;
   padding: 4px 10px 4px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(8, 13, 23, 0.78);
-  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 13, 24, 0.88);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 11.5px;
@@ -119,6 +118,7 @@ body {
   pointer-events: auto;
   opacity: 0;
   visibility: hidden;
+  will-change: transform;
   transition: opacity 220ms ease, background 180ms ease, border-color 180ms ease;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }

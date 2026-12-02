@@ -102,13 +102,12 @@ export class BrainScene {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
-    // 1. WebGL Renderer with cinematic ACES Filmic tone mapping
+    // 1. WebGL Renderer with cinematic ACES Filmic tone mapping (no preserveDrawingBuffer flicker)
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(width, height, false);
@@ -131,7 +130,7 @@ export class BrainScene {
     this.controls.minDistance = 3.8;
     this.controls.maxDistance = 13.5;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.46;
+    this.controls.autoRotateSpeed = 0.42;
     this.controls.target.set(0, -0.12, 0);
 
     this.controls.addEventListener('start', () => {
@@ -184,10 +183,10 @@ export class BrainScene {
 
     this.leftHemi = new THREE.Mesh(leftGeo, this.leftMat);
     this.rightHemi = new THREE.Mesh(rightGeo, this.rightMat);
-    this.leftHemi.renderOrder = 3;
-    this.rightHemi.renderOrder = 3;
+    this.leftHemi.renderOrder = 14;
+    this.rightHemi.renderOrder = 15;
 
-    // Fresnel glass-rim shell overlay (masked cleanly on the medial fissure wall)
+    // Fresnel glass-rim shell overlay (polygonOffset prevents z-fighting; hidden in opaque cortex mode)
     this.rimMat = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color('#7cc8f0') },
@@ -227,14 +226,17 @@ export class BrainScene {
       `,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
       blending: THREE.AdditiveBlending,
       vertexColors: true,
     });
 
     this.leftHemiRim = new THREE.Mesh(leftGeo, this.rimMat);
     this.rightHemiRim = new THREE.Mesh(rightGeo, this.rimMat);
-    this.leftHemiRim.renderOrder = 4;
-    this.rightHemiRim.renderOrder = 4;
+    this.leftHemiRim.renderOrder = 16;
+    this.rightHemiRim.renderOrder = 17;
 
     // Gyri-conforming 3D anatomical surface patches for all 9 cortical regions!
     const corticalData = createCorticalTerritoryMeshes(leftGeo, rightGeo);
@@ -242,7 +244,7 @@ export class BrainScene {
     this.rightCorticalGroup = corticalData.rightGroup;
     this.corticalPatches = corticalData.patches;
 
-    // Cerebellum
+    // Cerebellum (distinct renderOrder = 3)
     this.cerebellumMat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
       color: new THREE.Color('#9db4cd'),
@@ -257,9 +259,9 @@ export class BrainScene {
     });
     this.cerebellum = new THREE.Mesh(createCerebellumGeometry(), this.cerebellumMat);
     this.cerebellum.userData.regionId = 'cerebellum';
-    this.cerebellum.renderOrder = 2;
+    this.cerebellum.renderOrder = 3;
 
-    // Brainstem
+    // Brainstem (distinct renderOrder = 2)
     this.brainstemMat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
       color: new THREE.Color('#a8bed4'),
@@ -276,13 +278,34 @@ export class BrainScene {
     this.brainstem.userData.regionId = 'brainstem';
     this.brainstem.renderOrder = 2;
 
-    // Sculpted Deep Subcortical Limbic Organs
+    // Sculpted Deep Subcortical Limbic Organs with strictly unique deterministic renderOrders (4..11)
     const subData = createSubcorticalStructures();
     this.subcortical = subData.structures;
     this.subcorticalRegionMeshes = subData.regionMeshes;
+    this.subcortical.corpusCallosum.renderOrder = 4;
+    const subOrder: [string, number][] = [
+      ['thalamus', 5],
+      ['hypothalamus', 6],
+      ['hippocampus', 7],
+      ['amygdala', 8],
+      ['nac', 9],
+      ['acc', 10],
+      ['insula', 11],
+    ];
+    for (const [id, order] of subOrder) {
+      const meshes = this.subcorticalRegionMeshes.get(id);
+      if (meshes) {
+        meshes.forEach((m, idx) => {
+          m.renderOrder = order + idx * 0.01;
+        });
+      }
+    }
 
     // Neural Pathways, Connectome & Neurotransmitter Particle Field (ZERO dot markers!)
     this.pathways = new NeuralPathwaySystem();
+    this.pathways.connectomeGroup.traverse((obj) => {
+      obj.renderOrder = 1;
+    });
 
     this.brainRoot.add(
       subData.root,
@@ -299,12 +322,32 @@ export class BrainScene {
     this.scene.add(this.brainRoot);
 
     this.ambientStars = this.createBackgroundDust();
+    this.ambientStars.renderOrder = 0;
     this.scene.add(this.ambientStars);
 
-    // 6. Subtle Bioluminescent Post-Processing Bloom
-    this.composer = new EffectComposer(this.renderer);
+    // 6. Flicker-free Multisampled (MSAA) Post-Processing Bloom (with safe GPU capability check)
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    const supportsHalfFloatRT =
+      this.renderer.capabilities.isWebGL2 &&
+      (this.renderer.extensions.has('EXT_color_buffer_float') ||
+        this.renderer.extensions.has('EXT_color_buffer_half_float'));
+    const maxSamples = this.renderer.capabilities.isWebGL2
+      ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
+      : 0;
+    const renderTarget = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(width * dpr)),
+      Math.max(1, Math.floor(height * dpr)),
+      {
+        type: supportsHalfFloatRT ? THREE.HalfFloatType : THREE.UnsignedByteType,
+        samples: maxSamples,
+      }
+    );
+    this.composer = new EffectComposer(this.renderer, renderTarget);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(width, height);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.40, 0.50, 0.62);
+    // High bloom threshold (0.84) + gentle strength eliminates thin-line/specular shimmer flickering
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.48, 0.82);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
@@ -452,54 +495,54 @@ export class BrainScene {
   public applyViewStyle(style: ViewStyle): void {
     this.viewStyle = style;
 
+    const setMatMode = (mat: THREE.MeshPhysicalMaterial, transparent: boolean, opacity: number) => {
+      const changed = mat.transparent !== transparent;
+      mat.transparent = transparent;
+      mat.depthWrite = !transparent;
+      mat.opacity = opacity;
+      if (changed) mat.needsUpdate = true;
+    };
+
     if (style === 'translucent') {
-      this.leftMat.opacity = 0.27;
-      this.leftMat.depthWrite = false;
-      this.rightMat.opacity = 0.27;
-      this.rightMat.depthWrite = false;
+      setMatMode(this.leftMat, true, 0.27);
+      setMatMode(this.rightMat, true, 0.27);
+      setMatMode(this.cerebellumMat, true, 0.46);
+      setMatMode(this.brainstemMat, true, 0.50);
+      this.leftHemiRim.visible = true;
+      this.rightHemiRim.visible = true;
       this.rimMat.uniforms.uOpacity.value = 0.44;
-      this.cerebellumMat.opacity = 0.46;
-      this.cerebellumMat.depthWrite = false;
-      this.brainstemMat.opacity = 0.50;
-      this.brainstemMat.depthWrite = false;
       this.pathways.setConnectomeIntensity(1.1);
-      this.bloomPass.strength = 0.40;
-    } else if (style === 'split') {
-      this.leftMat.opacity = 0.42;
-      this.leftMat.depthWrite = false;
-      this.rightMat.opacity = 0.20;
-      this.rightMat.depthWrite = false;
-      this.rimMat.uniforms.uOpacity.value = 0.46;
-      this.cerebellumMat.opacity = 0.64;
-      this.cerebellumMat.depthWrite = false;
-      this.brainstemMat.opacity = 0.68;
-      this.brainstemMat.depthWrite = false;
-      this.pathways.setConnectomeIntensity(1.05);
-      this.bloomPass.strength = 0.42;
-    } else if (style === 'connectome') {
-      this.leftMat.opacity = 0.08;
-      this.leftMat.depthWrite = false;
-      this.rightMat.opacity = 0.08;
-      this.rightMat.depthWrite = false;
-      this.rimMat.uniforms.uOpacity.value = 0.26;
-      this.cerebellumMat.opacity = 0.16;
-      this.cerebellumMat.depthWrite = false;
-      this.brainstemMat.opacity = 0.22;
-      this.brainstemMat.depthWrite = false;
-      this.pathways.setConnectomeIntensity(2.35);
-      this.bloomPass.strength = 0.54;
-    } else if (style === 'cortex') {
-      this.leftMat.opacity = 0.94;
-      this.leftMat.depthWrite = true;
-      this.rightMat.opacity = 0.94;
-      this.rightMat.depthWrite = true;
-      this.rimMat.uniforms.uOpacity.value = 0.18;
-      this.cerebellumMat.opacity = 0.95;
-      this.cerebellumMat.depthWrite = true;
-      this.brainstemMat.opacity = 0.95;
-      this.brainstemMat.depthWrite = true;
-      this.pathways.setConnectomeIntensity(0.42);
       this.bloomPass.strength = 0.28;
+    } else if (style === 'split') {
+      setMatMode(this.leftMat, true, 0.42);
+      setMatMode(this.rightMat, true, 0.20);
+      setMatMode(this.cerebellumMat, true, 0.64);
+      setMatMode(this.brainstemMat, true, 0.68);
+      this.leftHemiRim.visible = true;
+      this.rightHemiRim.visible = true;
+      this.rimMat.uniforms.uOpacity.value = 0.46;
+      this.pathways.setConnectomeIntensity(1.05);
+      this.bloomPass.strength = 0.30;
+    } else if (style === 'connectome') {
+      setMatMode(this.leftMat, true, 0.08);
+      setMatMode(this.rightMat, true, 0.08);
+      setMatMode(this.cerebellumMat, true, 0.16);
+      setMatMode(this.brainstemMat, true, 0.22);
+      this.leftHemiRim.visible = true;
+      this.rightHemiRim.visible = true;
+      this.rimMat.uniforms.uOpacity.value = 0.26;
+      this.pathways.setConnectomeIntensity(2.2);
+      this.bloomPass.strength = 0.36;
+    } else if (style === 'cortex') {
+      setMatMode(this.leftMat, false, 1.0);
+      setMatMode(this.rightMat, false, 1.0);
+      setMatMode(this.cerebellumMat, false, 1.0);
+      setMatMode(this.brainstemMat, false, 1.0);
+      // Hide additive rim shell on opaque cortex to guarantee zero z-fighting
+      this.leftHemiRim.visible = false;
+      this.rightHemiRim.visible = false;
+      this.pathways.setConnectomeIntensity(0.35);
+      this.bloomPass.strength = 0.16;
     }
   }
 
@@ -601,15 +644,39 @@ export class BrainScene {
     this.speedMultiplier = multiplier;
   }
 
+  private lastHemisphereOrderRightFront = true;
+  private readonly labelLastTransform = new Map<string, string>();
+
   /**
-   * Smoothly animates all 18 anatomical 3D region shapes:
-   * - 9 gyri-conforming cortical territory patches
-   * - 7 sculpted deep subcortical limbic organs
-   * - Cerebellum & Brainstem
+   * Deterministically orders Left vs Right hemisphere, rim shells, and cortical patches
+   * based on camera X side (with deadzone hysteresis so draw order NEVER flip-flops!).
+   */
+  private updateDeterministicDrawOrder(): void {
+    const camX = this.camera.position.x;
+    if (Math.abs(camX) > 0.08) {
+      this.lastHemisphereOrderRightFront = camX >= 0;
+    }
+    const rightInFront = this.lastHemisphereOrderRightFront;
+
+    this.leftHemi.renderOrder = rightInFront ? 14 : 15;
+    this.rightHemi.renderOrder = rightInFront ? 15 : 14;
+    this.leftHemiRim.renderOrder = rightInFront ? 16 : 17;
+    this.rightHemiRim.renderOrder = rightInFront ? 17 : 16;
+
+    // Give each cortical patch a unique deterministic renderOrder with back hemisphere always drawn first
+    for (let i = 0; i < this.corticalPatches.length; i++) {
+      const p = this.corticalPatches[i];
+      const isFrontSide = (p.side === 1 && rightInFront) || (p.side === -1 && !rightInFront);
+      p.mesh.renderOrder = (isFrontSide ? 30 : 20) + i * 0.05;
+    }
+  }
+
+  /**
+   * Smoothly animates all 18 anatomical 3D region shapes with calm, non-strobing luminescence.
    */
   private updateAnatomicalRegionHighlights(elapsed: number): void {
-    const slowPulse = 0.5 + 0.5 * Math.sin(elapsed * 2.8);
-    const livePulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
+    const slowPulse = 0.5 + 0.5 * Math.sin(elapsed * 1.5);
+    const livePulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
 
     // 1. Cortical Surface Territory Patches (real gyri-conforming shapes!)
     const atlasOn = this.showAtlasMap || this.viewStyle === 'cortex';
@@ -626,33 +693,32 @@ export class BrainScene {
       let targetPulseVal = 0.0;
 
       if (isActive) {
-        targetFill = isCurrentStage ? 0.48 : 0.28;
-        targetBorder = isCurrentStage ? 0.92 : 0.58;
-        targetGlow = isCurrentStage ? 0.72 : 0.36;
-        targetPulseVal = isCurrentStage ? livePulse : slowPulse * 0.4;
+        targetFill = isCurrentStage ? 0.44 : 0.26;
+        targetBorder = isCurrentStage ? 0.86 : 0.56;
+        targetGlow = isCurrentStage ? 0.58 : 0.32;
+        targetPulseVal = isCurrentStage ? livePulse * 0.55 : slowPulse * 0.25;
       }
 
       if (isSelected) {
-        targetFill = 0.56;
-        targetBorder = 0.96;
-        targetGlow = 0.78;
-        targetPulseVal = slowPulse;
+        targetFill = 0.52;
+        targetBorder = 0.92;
+        targetGlow = 0.65;
+        targetPulseVal = slowPulse * 0.45;
       } else if (isHovered) {
-        targetFill = Math.max(targetFill, 0.42);
-        targetBorder = Math.max(targetBorder, 0.85);
-        targetGlow = Math.max(targetGlow, 0.55);
+        targetFill = Math.max(targetFill, 0.40);
+        targetBorder = Math.max(targetBorder, 0.82);
+        targetGlow = Math.max(targetGlow, 0.48);
       }
 
-      // Slightly stronger contrast when looking at opaque cortex specimen
       if (this.viewStyle === 'cortex' && (isSelected || isActive || isHovered)) {
-        targetFill = Math.min(0.76, targetFill * 1.25);
+        targetFill = Math.min(0.74, targetFill * 1.22);
       }
 
       const u = patch.material.uniforms;
-      u.uFillOpacity.value += (targetFill - u.uFillOpacity.value) * 0.11;
-      u.uBorderOpacity.value += (targetBorder - u.uBorderOpacity.value) * 0.11;
-      u.uGlow.value += (targetGlow - u.uGlow.value) * 0.11;
-      u.uPulse.value = targetPulseVal;
+      u.uFillOpacity.value += (targetFill - u.uFillOpacity.value) * 0.10;
+      u.uBorderOpacity.value += (targetBorder - u.uBorderOpacity.value) * 0.10;
+      u.uGlow.value += (targetGlow - u.uGlow.value) * 0.10;
+      u.uPulse.value += (targetPulseVal - u.uPulse.value) * 0.10;
 
       patch.mesh.visible = u.uFillOpacity.value > 0.004 || u.uBorderOpacity.value > 0.004 || this.showAtlasMap;
     }
@@ -666,27 +732,27 @@ export class BrainScene {
 
       for (const m of meshes) {
         const mat = m.material as THREE.MeshPhysicalMaterial;
-        let targetIntensity = this.showAtlasMap ? 0.24 : 0.10;
+        let targetIntensity = this.showAtlasMap ? 0.24 : 0.12;
         let targetOpacity = this.viewStyle === 'split' ? 0.42 : this.showAtlasMap ? 0.36 : 0.18;
 
         if (isActive) {
-          targetIntensity = isCurrentStage ? 0.85 + 0.45 * livePulse : 0.50 + 0.22 * slowPulse;
-          targetOpacity = isCurrentStage ? 0.90 : 0.72;
+          targetIntensity = isCurrentStage ? 0.76 + 0.20 * livePulse : 0.48 + 0.12 * slowPulse;
+          targetOpacity = isCurrentStage ? 0.88 : 0.72;
         }
         if (isSelected) {
-          targetIntensity = 0.92 + 0.35 * slowPulse;
-          targetOpacity = 0.94;
+          targetIntensity = 0.82 + 0.18 * slowPulse;
+          targetOpacity = 0.92;
         } else if (isHovered) {
-          targetIntensity = Math.max(targetIntensity, 0.72);
+          targetIntensity = Math.max(targetIntensity, 0.68);
           targetOpacity = Math.max(targetOpacity, 0.82);
         }
 
         if (this.viewStyle === 'cortex' && !isSelected && !isActive) {
-          targetOpacity = 0.22;
+          targetOpacity = 0.20;
         }
 
-        mat.emissiveIntensity += (targetIntensity - mat.emissiveIntensity) * 0.10;
-        mat.opacity += (targetOpacity - mat.opacity) * 0.10;
+        mat.emissiveIntensity += (targetIntensity - mat.emissiveIntensity) * 0.09;
+        mat.opacity += (targetOpacity - mat.opacity) * 0.09;
       }
     }
 
@@ -705,14 +771,14 @@ export class BrainScene {
       const targetEmissive = new THREE.Color(
         isSelected || isActive || isHovered ? activeColorHex : baseEmissiveHex
       );
-      mat.emissive.lerp(targetEmissive, 0.10);
+      mat.emissive.lerp(targetEmissive, 0.09);
 
       let targetInt = 0.30;
-      if (isSelected) targetInt = 0.82 + 0.25 * slowPulse;
-      else if (isLive) targetInt = 0.78 + 0.32 * livePulse;
-      else if (isActive) targetInt = 0.52 + 0.18 * slowPulse;
-      else if (isHovered) targetInt = 0.62;
-      mat.emissiveIntensity += (targetInt - mat.emissiveIntensity) * 0.10;
+      if (isSelected) targetInt = 0.72 + 0.14 * slowPulse;
+      else if (isLive) targetInt = 0.68 + 0.18 * livePulse;
+      else if (isActive) targetInt = 0.48 + 0.10 * slowPulse;
+      else if (isHovered) targetInt = 0.58;
+      mat.emissiveIntensity += (targetInt - mat.emissiveIntensity) * 0.09;
     };
 
     highlightHindbrain('cerebellum', this.cerebellumMat, '#0c1726', '#60a5fa');
@@ -752,12 +818,11 @@ export class BrainScene {
           ['pfc', 'm1', 's1', 'v1', 'hippocampus', 'amygdala', 'cerebellum'].includes(region.id));
 
       if (!shouldShow) {
-        el.classList.remove('visible');
+        if (el.classList.contains('visible')) el.classList.remove('visible');
         continue;
       }
 
       proj.set(region.position[0], region.position[1], region.position[2]);
-      // Shift right-hemisphere labels cleanly along with split cutaway
       if (region.position[0] > 0.35 && this.rightSplitProgress > 0.01) {
         proj.x += this.rightSplitProgress * 1.48;
       }
@@ -765,21 +830,25 @@ export class BrainScene {
 
       const toPoint = proj.clone().sub(this.camera.position);
       if (toPoint.dot(camDir) < 0) {
-        el.classList.remove('visible');
+        if (el.classList.contains('visible')) el.classList.remove('visible');
         continue;
       }
 
       proj.project(this.camera);
-      const x = (proj.x * 0.5 + 0.5) * width;
-      const y = (-proj.y * 0.5 + 0.5) * height;
+      const x = Math.round(((proj.x * 0.5 + 0.5) * width) * 2) / 2;
+      const y = Math.round(((-proj.y * 0.5 + 0.5) * height) * 2) / 2;
 
       if (x < minX || x > maxX || y < 74 || y > height - 86) {
-        el.classList.remove('visible');
+        if (el.classList.contains('visible')) el.classList.remove('visible');
         continue;
       }
 
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -135%)`;
-      el.classList.add('visible');
+      const nextTransform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -135%)`;
+      if (this.labelLastTransform.get(region.id) !== nextTransform) {
+        this.labelLastTransform.set(region.id, nextTransform);
+        el.style.transform = nextTransform;
+      }
+      if (!el.classList.contains('visible')) el.classList.add('visible');
       el.classList.toggle('is-selected', isSelected);
       el.classList.toggle('is-active', isActive && !isSelected);
     }
@@ -790,8 +859,8 @@ export class BrainScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    this.brainRoot.position.y = Math.sin(elapsed * 0.9) * 0.04;
-    this.ambientStars.rotation.y = elapsed * 0.012;
+    this.brainRoot.position.y = Math.sin(elapsed * 0.75) * 0.032;
+    this.ambientStars.rotation.y = elapsed * 0.01;
 
     // Smooth hemisphere split-cutaway interpolation (keeping right cortical territory patches synced!)
     const splitGoal = this.viewStyle === 'split' ? 1 : 0;
@@ -809,7 +878,7 @@ export class BrainScene {
     this.coreLight.color.lerp(this.targetCoreColor, 0.06);
     this.rimMat.uniforms.uColor.value.lerp(this.targetCoreColor, 0.045);
     this.rimLight.color.lerp(this.targetCoreColor, 0.04);
-    this.coreLight.intensity = 1.9 + 0.4 * Math.sin(elapsed * 2.4);
+    this.coreLight.intensity = 1.95 + 0.12 * Math.sin(elapsed * 1.2);
 
     if (this.camGoalPos && this.camGoalTarget) {
       this.camera.position.lerp(this.camGoalPos, 0.095);
@@ -825,6 +894,9 @@ export class BrainScene {
 
     this.controls.autoRotate = this.autoRotate && !this.camGoalPos;
     this.controls.update();
+
+    // Update deterministic draw order BEFORE rendering to guarantee zero transparent sort-flipping
+    this.updateDeterministicDrawOrder();
 
     const pulseState = this.pathways.update(dt, elapsed, this.speedMultiplier, this.playing);
     this.currentStageRegionId = pulseState.stageRegionId;

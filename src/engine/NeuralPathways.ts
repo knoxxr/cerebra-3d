@@ -128,6 +128,7 @@ export class NeuralPathwaySystem {
     });
 
     this.particleSystem = new THREE.Points(this.particleGeo, this.particleMat);
+    this.particleSystem.renderOrder = 13;
     this.root.add(this.particleSystem);
   }
 
@@ -297,6 +298,7 @@ export class NeuralPathwaySystem {
         depthWrite: false,
       });
       const tube = new THREE.Mesh(tubeGeo, tubeMat);
+      tube.renderOrder = 12;
       this.activeGroup.add(tube);
 
       const pulses: ActiveTractVisual['pulses'] = [];
@@ -312,6 +314,7 @@ export class NeuralPathwaySystem {
         });
         const head = new THREE.Sprite(headMat);
         head.scale.setScalar(0.20);
+        head.renderOrder = 12.2;
         this.activeGroup.add(head);
 
         const trail: THREE.Sprite[] = [];
@@ -326,6 +329,7 @@ export class NeuralPathwaySystem {
           });
           const ts = new THREE.Sprite(trMat);
           ts.scale.setScalar(0.15 - tr * 0.028);
+          ts.renderOrder = 12.1;
           this.activeGroup.add(ts);
           trail.push(ts);
         }
